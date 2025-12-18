@@ -1,6 +1,6 @@
 const express = require('express')
 const app = express()
-const stripe = require('stripe')('sk_test_51SXnc1I8XvfoFqYIoRqFRf0V9natqUhloL8NsVhUOtQ9JtRAli0KGo3rb3FKo51Wxg0ZgDs3xr8wcgbHRi3rMFyZ00DbznU9FM');
+const stripe = require('stripe')(process.env.STRIPE_KEY);
 
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const cors = require('cors')
