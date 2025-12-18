@@ -1,0 +1,309 @@
+const express = require('express')
+const app = express()
+const stripe = require('stripe')('sk_test_51SXnc1I8XvfoFqYIoRqFRf0V9natqUhloL8NsVhUOtQ9JtRAli0KGo3rb3FKo51Wxg0ZgDs3xr8wcgbHRi3rMFyZ00DbznU9FM');
+
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
+const cors = require('cors')
+require('dotenv').config()
+const port = process.env.PORT || 3000
+
+
+// middleWare
+app.use(express.json())
+app.use(cors())
+// F38hDUwh7bzqsXlF
+// scholarStream_db
+const uri = `mongodb+srv://${process.env.VITE_DB_USER}:${process.env.VITE_DB_PASS}@cluster0.ire4gf9.mongodb.net/?appName=Cluster0`;
+const client = new MongoClient(uri, {
+  serverApi: {
+    version: ServerApiVersion.v1,
+    strict: true,
+    deprecationErrors: true,
+  }
+});
+
+
+app.get('/', (req, res) => {
+  res.send('ScholarSHip stream is Running now')
+})
+
+async function run() {
+  try {
+
+    await client.connect();
+    const db = client.db('scholar_stream_db')
+    const userCollection = db.collection('users')
+    const scholarshipCollection = db.collection('scholarships')
+    const applicationsCollection = db.collection('applications')
+    const reviewsCollection = db.collection('reviews')
+
+    //  User Apis
+    app.post('/users', async (req, res) => {
+      const user = req.body;
+      user.role = 'student',
+        user.createdAt = new Date()
+      const email = user.email;
+      const userExist = await userCollection.findOne({ email })
+      if (userExist) {
+        return res.send({ message: 'user already exist' })
+      }
+      const result = await userCollection.insertOne(user)
+      res.send(result)
+    })
+
+    app.get('/users/:email/role', async (req, res) => {
+      const email = req.params.email
+      const query = { email }
+      const user = await userCollection.findOne(query)
+      res.send({ role: user.role })
+    })
+
+    // scholarship related apis
+    app.post('/scholarships', async (req, res) => {
+      const body = req.body
+      const result = await scholarshipCollection.insertOne(body)
+      res.send(result)
+    })
+    app.get('/scholarships', async (req, res) => {
+      const cursor = scholarshipCollection.find()
+      const result = await cursor.toArray()
+      res.send(result)
+    })
+    app.get('/scholarships/top', async (req, res) => {
+      const cursor = scholarshipCollection.find().sort({ applicationFees: 1 }).limit(6)
+      const result = await cursor.toArray()
+      res.send(result)
+    })
+    app.get('/scholarships/:id', async (req, res) => {
+      const id = req.params.id
+      const query = { _id: new ObjectId(id) }
+      const result = await scholarshipCollection.findOne(query)
+      res.send(result)
+    })
+
+    // review related APis,
+    app.post('/reviews', async (req, res) => {
+      const review = req.body
+      const exists = await reviewsCollection.findOne({
+        applicationId: review.applicationId
+      })
+
+      if (exists) {
+        return res.status(400).send({ message: 'Review already submitted' })
+      }
+      const result = await reviewsCollection.insertOne(review)
+      res.send(result)
+    })
+
+    // application 
+    app.post('/applications', async (req, res) => {
+      const applicationData = req.body
+      const scholarshipId = applicationData.scholarshipId
+
+      const existingApplication = await applicationsCollection.findOne({
+        scholarshipId,
+      });
+
+      if (existingApplication) {
+        return res.send({
+          message: 'You already have an unpaid application',
+          applicationId: existingApplication._id
+        });
+      }
+
+      const application = {
+        ...req.body,
+        applicationStatus: 'pending',
+        paymentStatus: 'unpaid',
+        applicationDate: new Date(),
+        feedback: '',
+      };
+
+      const result = await applicationsCollection.insertOne(application);
+      res.send(result);
+    });
+
+    app.get('/applications', async (req, res) => {
+      const email = req.query.email
+      const query = {}
+
+      if (email) {
+        query.userEmail = email;
+
+      }
+
+      const cursor = applicationsCollection.find(query).sort({ paidAt: -1 })
+      const result = await cursor.toArray()
+      res.send(result)
+    })
+
+    // payment related apis
+    app.post('/payment-checkout-session', async (req, res) => {
+      const scholarshipInfo = req.body;
+      console.log(scholarshipInfo)
+
+      const totalAmount = parseInt(scholarshipInfo.applicationFees + scholarshipInfo.charge) * 100;
+      const session = await stripe.checkout.sessions.create({
+        line_items: [
+          {
+            price_data: {
+              currency: 'usd',
+              unit_amount: totalAmount,
+              product_data: {
+                name: `Please Pay For ${scholarshipInfo.universityName} scholarship`
+              }
+            },
+            quantity: 1,
+          },
+        ],
+        mode: 'payment',
+        customer_email: scholarshipInfo.studentEmail,
+        metadata: {
+          applicationId: scholarshipInfo.applicationId,
+          scholarshipName: scholarshipInfo.scholarshipName,
+          universityName: scholarshipInfo.universityName,
+
+        },
+
+        success_url: `${process.env.SITE_DOMAIN}/dashboard/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${process.env.SITE_DOMAIN}/dashboard/payment-cancelled?session_id={CHECKOUT_SESSION_ID}`,
+      })
+      res.send({ url: session.url })
+    })
+
+    // app.patch('/payment-success', async (req, res) => {
+    //   const sessionId = req.query.session_id;
+    //   const session = await stripe.checkout.sessions.retrieve(sessionId);
+    //   const costAmount = session.amount_total
+    //   const applicationId = session.metadata.applicationId;
+    //   const transactionId = session.payment_intent;
+
+    //   if (!applicationId) {
+    //     return res.status(400).send({ message: 'Application ID missing' });
+    //   }
+
+    //   const application = await applicationsCollection.findOne({
+    //     _id: new ObjectId(applicationId)
+    //   });
+
+    //   if (!application) {
+    //     return res.status(404).send({ message: 'Application not found' });
+    //   }
+
+    //   if (application.paymentStatus === 'paid') {
+    //     return res.send({ message: 'Already paid', transactionId });
+    //   }
+
+    //   if (session.payment_status === 'paid') {
+    //     await applicationsCollection.updateOne(
+    //       { _id: new ObjectId(applicationId) },
+    //       {
+    //         $set: {
+    //           paymentStatus: 'paid',
+    //           transactionId,
+    //           paidAt: new Date()
+    //         }
+    //       }
+    //     );
+
+    //     return res.send({
+    //       message: 'Payment successful',
+    //       scholarshipName: session.metadata.scholarshipName,
+    //       costAmount,
+    //       applicationId,
+    //       transactionId
+    //     });
+    //   }
+
+    //   res.send({ message: 'Payment not completed' });
+    // });
+
+    app.patch('/payment-success', async (req, res) => {
+      try {
+        const sessionId = req.query.session_id;
+        if (!sessionId) {
+          return res.status(400).send({ message: 'session_id missing' });
+        }
+
+        const session = await stripe.checkout.sessions.retrieve(sessionId);
+        console.log(session)
+
+        const applicationId = session.metadata.applicationId;
+        const transactionId = session.payment_intent;
+        const costAmount = session.amount_total / 100;
+
+
+        if (!applicationId) {
+          return res.status(400).send({ message: 'Application ID missing' });
+        }
+
+        const application = await applicationsCollection.findOne({
+          _id: new ObjectId(applicationId),
+        });
+
+        if (!application) {
+          return res.status(404).send({ message: 'Application not found' });
+        }
+
+        // if (application.paymentStatus === 'paid') {
+        //   return res.send({ message: 'Already paid', transactionId });
+        // }
+
+        if (session.payment_status === 'paid') {
+          await applicationsCollection.updateOne(
+            { _id: new ObjectId(applicationId) },
+            {
+              $set: {
+                paymentStatus: 'paid',
+                transactionId,
+                paidAt: new Date(),
+              },
+            }
+          );
+
+          return res.send({
+            success: true,
+            message: 'Payment successful',
+            scholarshipName: session.metadata.scholarshipName,
+            university: session.metadata.universityName,
+            costAmount,
+            applicationId,
+
+          });
+        }
+
+        res.send({ message: 'Payment not completed' });
+      } catch (error) {
+        console.error(error);
+        res.status(500).send({ message: 'Payment verification failed' });
+      }
+    });
+
+
+    app.get('/payment-failed', async (req, res) => {
+      const sessionId = req.query.session_id;
+
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+      res.send({
+        success: false,
+        scholarshipName: session.metadata.scholarshipName,
+
+      });
+    });
+
+
+    await client.db("admin").command({ ping: 1 });
+    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+  } finally {
+
+    // await client.close();
+  }
+}
+run().catch(console.dir);
+
+
+
+app.listen(port, () => {
+  console.log(`Example app listening on port ${port}`)
+})
