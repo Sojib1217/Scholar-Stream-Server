@@ -1,10 +1,9 @@
+require('dotenv').config()
 const express = require('express')
 const app = express()
-const stripe = require('stripe')(process.env.STRIPE_KEY);
-
+const stripe = require('stripe')(process.env.VITE_STRIPE_KEY);
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const cors = require('cors')
-require('dotenv').config()
 const port = process.env.PORT || 3000
 
 
@@ -51,6 +50,8 @@ async function run() {
       res.send(result)
     })
 
+    // to get the role of user.....
+
     app.get('/users/:email/role', async (req, res) => {
       const email = req.params.email
       const query = { email }
@@ -78,6 +79,24 @@ async function run() {
       const id = req.params.id
       const query = { _id: new ObjectId(id) }
       const result = await scholarshipCollection.findOne(query)
+      res.send(result)
+    })
+    app.patch('/scholarships/:id', async (req, res) => {
+      const id = req.params.id;
+      const info = req.body;
+      const query = { _id: new ObjectId(id) };
+      const updateDoc = {
+        $set: { ...info }
+      };
+      const result = await scholarshipCollection.updateOne(query, updateDoc);
+      res.send(result);
+
+    });
+
+    app.delete('/scholarships/:id',async(req,res)=>{
+      const id =req.params.id
+      const query={_id: new ObjectId(id)}
+      const result =await scholarshipCollection.deleteOne(query)
       res.send(result)
     })
 
