@@ -138,11 +138,11 @@ async function run() {
       res.send(result)
     })
 
-    app.get('/reviews',async(req,res)=>{
-      const cursor = reviewsCollection.find()
-      const result=await cursor.toArray()
-      res.send(result)
-    })
+    // app.get('/reviews',async(req,res)=>{
+    //   const cursor = reviewsCollection.find()
+    //   const result=await cursor.toArray()
+    //   res.send(result)
+    // })
 
     app.delete('/reviews/:id',async(req,res)=>{
       const id=req.params.id
@@ -151,12 +151,12 @@ async function run() {
       res.send(result)
     })
 
-    app.get('/reviews/:email',async (req,res)=>{
+    app.get('/reviews',async (req,res)=>{
       const email=req.query.email;
       console.log(email)
       const query={}
       if(email){
-        query.email=email
+        query.userEmail=email
       }
       const cursor= reviewsCollection.find(query).sort({ createdAt: -1 })
       const result= await cursor.toArray()
@@ -193,8 +193,8 @@ async function run() {
 
     app.get('/applications', async (req, res) => {
       const email = req.query.email
+      console.log(email)
       const query = {}
-
       if (email) {
         query.userEmail = email;
 
