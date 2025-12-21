@@ -58,7 +58,7 @@ app.get('/', (req, res) => {
 async function run() {
   try {
 
-    // await client.connect();
+    await client.connect();
     const db = client.db('scholar_stream_db')
     const userCollection = db.collection('users')
     const scholarshipCollection = db.collection('scholarships')
@@ -140,7 +140,16 @@ async function run() {
       res.send(result)
     })
     app.get('/scholarships', async (req, res) => {
-      const cursor = scholarshipCollection.find()
+       const searchText = req.query.searchText
+       console.log(searchText)
+            const query = {}
+            if (searchText) {
+                query.$or = [
+                    { scholarshipName: { $regex: searchText, $options: 'i' } },
+                    { universityName: { $regex: searchText, $options: 'i' } },
+                ]
+            }
+      const cursor = scholarshipCollection.find(query).sort({applicationFees: 1}).limit(6)
       const result = await cursor.toArray()
       res.send(result)
     })
