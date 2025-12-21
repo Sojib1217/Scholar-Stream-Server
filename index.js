@@ -4,14 +4,21 @@ const app = express()
 const stripe = require('stripe')(process.env.VITE_STRIPE_KEY);
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const cors = require('cors')
+const admin = require("firebase-admin");
 const port = process.env.PORT || 3000
+
+
+const serviceAccount = require("./scholar-stream-firebase-adminsdk-.json");
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount)
+});
 
 
 // middleWare
 app.use(express.json())
 app.use(cors())
-// F38hDUwh7bzqsXlF
-// scholarStream_db
+
 const uri = `mongodb+srv://${process.env.VITE_DB_USER}:${process.env.VITE_DB_PASS}@cluster0.ire4gf9.mongodb.net/?appName=Cluster0`;
 const client = new MongoClient(uri, {
   serverApi: {
@@ -20,6 +27,25 @@ const client = new MongoClient(uri, {
     deprecationErrors: true,
   }
 });
+
+const verifyFBToken = async (req, res, next) => {
+    const token = req.headers.authorization
+
+    if (!token) {
+        return res.status(401).send({ message: 'Unauthorize access' })
+    }
+    try {
+        const idToken = token.split(' ')[1]
+        const decoded = await admin.auth().verifyIdToken(idToken)
+        req.decoded_email = decoded.email;
+        console.log(decoded)
+        next()
+    } catch (error) {
+        return res.status(401).send({ message: 'unauthorize access' })
+    }
+
+
+}
 
 
 app.get('/', (req, res) => {
@@ -36,6 +62,27 @@ async function run() {
     const applicationsCollection = db.collection('applications')
     const reviewsCollection = db.collection('reviews')
 
+    // verify admin ---->
+    const verifyAdmin = async (req, res, next) => {
+            const email = req.decoded_email;
+            const query = { email }
+            const user = await userCollection.findOne(query)
+            if (!user || user.role !== 'admin') {
+                return res.status(403).send({ message: "forbidden access" })
+            }
+            next()
+        }
+        // verify moderator--->
+    const verifyModerator = async (req, res, next) => {
+            const email = req.decoded_email;
+            const query = { email }
+            const user = await userCollection.findOne(query)
+            if (!user || user.role !== 'moderator') {
+                return res.status(403).send({ message: "forbidden access" })
+            }
+            next()
+        }
+
     //  User Apis
     app.post('/users', async (req, res) => {
       const user = req.body;
@@ -50,7 +97,7 @@ async function run() {
       res.send(result)
     })
 
-    app.patch('/users/:id/role', async(req,res)=>{
+    app.patch('/users/:id/role',verifyFBToken,verifyAdmin ,async(req,res)=>{
       const {role}=req.body
       const id =req.params.id;
       const query= {_id: new ObjectId(id)}
@@ -70,13 +117,13 @@ async function run() {
       res.send({ role: user.role })
     })
 
-    app.get('/users',async(req,res)=>{
+    app.get('/users',verifyFBToken, async(req,res)=>{
       const cursor= userCollection.find()
       const result=await cursor.toArray()
       res.send(result)
     })
 
-    app.delete('/users/:id',async(req,res)=>{
+    app.delete('/users/:id',verifyFBToken,verifyAdmin, async(req,res)=>{
       const id =req.params.id
       const query ={_id: new ObjectId(id)}
       const result=await userCollection.deleteOne(query)
@@ -105,7 +152,7 @@ async function run() {
       const result = await scholarshipCollection.findOne(query)
       res.send(result)
     })
-    app.patch('/scholarships/:id', async (req, res) => {
+    app.patch('/scholarships/:id',verifyFBToken,verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const info = req.body;
       const query = { _id: new ObjectId(id) };
@@ -117,7 +164,7 @@ async function run() {
 
     });
 
-    app.delete('/scholarships/:id',async(req,res)=>{
+    app.delete('/scholarships/:id',verifyFBToken,verifyAdmin, async(req,res)=>{
       const id =req.params.id
       const query={_id: new ObjectId(id)}
       const result =await scholarshipCollection.deleteOne(query)
@@ -138,22 +185,17 @@ async function run() {
       res.send(result)
     })
 
-    // app.get('/reviews',async(req,res)=>{
-    //   const cursor = reviewsCollection.find()
-    //   const result=await cursor.toArray()
-    //   res.send(result)
-    // })
+    
 
-    app.delete('/reviews/:id',async(req,res)=>{
+    app.delete('/reviews/:id',verifyFBToken, verifyModerator, async(req,res)=>{
       const id=req.params.id
       const query={_id:new ObjectId(id)}
       const result=await reviewsCollection.deleteOne(query)
       res.send(result)
     })
 
-    app.get('/reviews',async (req,res)=>{
+    app.get('/reviews', async (req,res)=>{
       const email=req.query.email;
-      console.log(email)
       const query={}
       if(email){
         query.userEmail=email
@@ -205,7 +247,7 @@ async function run() {
       res.send(result)
     })
 
-    app.patch('/applications/:id/status', async (req,res)=>{
+    app.patch('/applications/:id/status',verifyFBToken, verifyModerator, async (req,res)=>{
       const {status}=req.body
       const id=req.params.id
       const query={_id: new ObjectId(id)}
@@ -217,7 +259,7 @@ async function run() {
       const result=await applicationsCollection.updateOne(query,statusUpdate)
       res.send(result)
     })
-    app.patch('/applications/:id/feedback', async (req,res)=>{
+    app.patch('/applications/:id/feedback',verifyFBToken, verifyModerator, async (req,res)=>{
       const {feedback}=req.body
       const id=req.params.id
       const query={_id: new ObjectId(id)}
