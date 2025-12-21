@@ -50,6 +50,17 @@ async function run() {
       res.send(result)
     })
 
+    app.patch('/users/:id/role', async(req,res)=>{
+      const {role}=req.body
+      const id =req.params.id;
+      const query= {_id: new ObjectId(id)}
+      const updateRole={
+        $set:{role}
+      }
+      const result=await userCollection.updateOne(query,updateRole)
+      res.send(result)
+    })
+
     // to get the role of user.....
 
     app.get('/users/:email/role', async (req, res) => {
@@ -57,6 +68,19 @@ async function run() {
       const query = { email }
       const user = await userCollection.findOne(query)
       res.send({ role: user.role })
+    })
+
+    app.get('/users',async(req,res)=>{
+      const cursor= userCollection.find()
+      const result=await cursor.toArray()
+      res.send(result)
+    })
+
+    app.delete('/users/:id',async(req,res)=>{
+      const id =req.params.id
+      const query ={_id: new ObjectId(id)}
+      const result=await userCollection.deleteOne(query)
+      res.send(result)
     })
 
     // scholarship related apis
@@ -102,15 +126,40 @@ async function run() {
 
     // review related APis,
     app.post('/reviews', async (req, res) => {
-      const review = req.body
+      const {userEmail,scholarshipId,scholarshipName,universityName, userName,userImage,rating,comment,createdAt} = req.body
       const exists = await reviewsCollection.findOne({
-        applicationId: review.applicationId
+        userEmail,scholarshipId
       })
 
       if (exists) {
         return res.status(400).send({ message: 'Review already submitted' })
       }
-      const result = await reviewsCollection.insertOne(review)
+      const result = await reviewsCollection.insertOne({userEmail,scholarshipId,scholarshipName,universityName, userName,userImage,rating,comment,createdAt})
+      res.send(result)
+    })
+
+    app.get('/reviews',async(req,res)=>{
+      const cursor = reviewsCollection.find()
+      const result=await cursor.toArray()
+      res.send(result)
+    })
+
+    app.delete('/reviews/:id',async(req,res)=>{
+      const id=req.params.id
+      const query={_id:new ObjectId(id)}
+      const result=await reviewsCollection.deleteOne(query)
+      res.send(result)
+    })
+
+    app.get('/reviews/:email',async (req,res)=>{
+      const email=req.query.email;
+      console.log(email)
+      const query={}
+      if(email){
+        query.email=email
+      }
+      const cursor= reviewsCollection.find(query).sort({ createdAt: -1 })
+      const result= await cursor.toArray()
       res.send(result)
     })
 
@@ -156,6 +205,33 @@ async function run() {
       res.send(result)
     })
 
+    app.patch('/applications/:id/status', async (req,res)=>{
+      const {status}=req.body
+      const id=req.params.id
+      const query={_id: new ObjectId(id)}
+      const statusUpdate={
+        $set:{
+          applicationStatus:status
+        }
+      }
+      const result=await applicationsCollection.updateOne(query,statusUpdate)
+      res.send(result)
+    })
+    app.patch('/applications/:id/feedback', async (req,res)=>{
+      const {feedback}=req.body
+      const id=req.params.id
+      const query={_id: new ObjectId(id)}
+      const statusUpdate={
+        $set:{
+         feedback:feedback
+        }
+      }
+      const result=await applicationsCollection.updateOne(query,statusUpdate)
+      res.send(result)
+    })
+
+    
+
     // payment related apis
     app.post('/payment-checkout-session', async (req, res) => {
       const scholarshipInfo = req.body;
@@ -190,52 +266,7 @@ async function run() {
       res.send({ url: session.url })
     })
 
-    // app.patch('/payment-success', async (req, res) => {
-    //   const sessionId = req.query.session_id;
-    //   const session = await stripe.checkout.sessions.retrieve(sessionId);
-    //   const costAmount = session.amount_total
-    //   const applicationId = session.metadata.applicationId;
-    //   const transactionId = session.payment_intent;
-
-    //   if (!applicationId) {
-    //     return res.status(400).send({ message: 'Application ID missing' });
-    //   }
-
-    //   const application = await applicationsCollection.findOne({
-    //     _id: new ObjectId(applicationId)
-    //   });
-
-    //   if (!application) {
-    //     return res.status(404).send({ message: 'Application not found' });
-    //   }
-
-    //   if (application.paymentStatus === 'paid') {
-    //     return res.send({ message: 'Already paid', transactionId });
-    //   }
-
-    //   if (session.payment_status === 'paid') {
-    //     await applicationsCollection.updateOne(
-    //       { _id: new ObjectId(applicationId) },
-    //       {
-    //         $set: {
-    //           paymentStatus: 'paid',
-    //           transactionId,
-    //           paidAt: new Date()
-    //         }
-    //       }
-    //     );
-
-    //     return res.send({
-    //       message: 'Payment successful',
-    //       scholarshipName: session.metadata.scholarshipName,
-    //       costAmount,
-    //       applicationId,
-    //       transactionId
-    //     });
-    //   }
-
-    //   res.send({ message: 'Payment not completed' });
-    // });
+   
 
     app.patch('/payment-success', async (req, res) => {
       try {
