@@ -32,20 +32,20 @@ const client = new MongoClient(uri, {
 });
 
 const verifyFBToken = async (req, res, next) => {
-    const token = req.headers.authorization
+  const token = req.headers.authorization
 
-    if (!token) {
-        return res.status(401).send({ message: 'Unauthorize access' })
-    }
-    try {
-        const idToken = token.split(' ')[1]
-        const decoded = await admin.auth().verifyIdToken(idToken)
-        req.decoded_email = decoded.email;
-        console.log(decoded)
-        next()
-    } catch (error) {
-        return res.status(401).send({ message: 'unauthorize access' })
-    }
+  if (!token) {
+    return res.status(401).send({ message: 'Unauthorize access' })
+  }
+  try {
+    const idToken = token.split(' ')[1]
+    const decoded = await admin.auth().verifyIdToken(idToken)
+    req.decoded_email = decoded.email;
+    console.log(decoded)
+    next()
+  } catch (error) {
+    return res.status(401).send({ message: 'unauthorize access' })
+  }
 
 
 }
@@ -67,24 +67,24 @@ async function run() {
 
     // verify admin ---->
     const verifyAdmin = async (req, res, next) => {
-            const email = req.decoded_email;
-            const query = { email }
-            const user = await userCollection.findOne(query)
-            if (!user || user.role !== 'admin') {
-                return res.status(403).send({ message: "forbidden access" })
-            }
-            next()
-        }
-        // verify moderator--->
+      const email = req.decoded_email;
+      const query = { email }
+      const user = await userCollection.findOne(query)
+      if (!user || user.role !== 'admin') {
+        return res.status(403).send({ message: "forbidden access" })
+      }
+      next()
+    }
+    // verify moderator--->
     const verifyModerator = async (req, res, next) => {
-            const email = req.decoded_email;
-            const query = { email }
-            const user = await userCollection.findOne(query)
-            if (!user || user.role !== 'moderator') {
-                return res.status(403).send({ message: "forbidden access" })
-            }
-            next()
-        }
+      const email = req.decoded_email;
+      const query = { email }
+      const user = await userCollection.findOne(query)
+      if (!user || user.role !== 'moderator') {
+        return res.status(403).send({ message: "forbidden access" })
+      }
+      next()
+    }
 
     //  User Apis
     app.post('/users', async (req, res) => {
@@ -100,14 +100,14 @@ async function run() {
       res.send(result)
     })
 
-    app.patch('/users/:id/role',verifyFBToken,verifyAdmin ,async(req,res)=>{
-      const {role}=req.body
-      const id =req.params.id;
-      const query= {_id: new ObjectId(id)}
-      const updateRole={
-        $set:{role}
+    app.patch('/users/:id/role', verifyFBToken, verifyAdmin, async (req, res) => {
+      const { role } = req.body
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) }
+      const updateRole = {
+        $set: { role }
       }
-      const result=await userCollection.updateOne(query,updateRole)
+      const result = await userCollection.updateOne(query, updateRole)
       res.send(result)
     })
 
@@ -120,16 +120,16 @@ async function run() {
       res.send({ role: user.role })
     })
 
-    app.get('/users',verifyFBToken, async(req,res)=>{
-      const cursor= userCollection.find()
-      const result=await cursor.toArray()
+    app.get('/users', verifyFBToken, async (req, res) => {
+      const cursor = userCollection.find()
+      const result = await cursor.toArray()
       res.send(result)
     })
 
-    app.delete('/users/:id',verifyFBToken,verifyAdmin, async(req,res)=>{
-      const id =req.params.id
-      const query ={_id: new ObjectId(id)}
-      const result=await userCollection.deleteOne(query)
+    app.delete('/users/:id', verifyFBToken, verifyAdmin, async (req, res) => {
+      const id = req.params.id
+      const query = { _id: new ObjectId(id) }
+      const result = await userCollection.deleteOne(query)
       res.send(result)
     })
 
@@ -140,19 +140,28 @@ async function run() {
       res.send(result)
     })
     app.get('/scholarships', async (req, res) => {
-       const searchText = req.query.searchText
-       console.log(searchText)
-            const query = {}
-            if (searchText) {
-                query.$or = [
-                    { scholarshipName: { $regex: searchText, $options: 'i' } },
-                    { universityName: { $regex: searchText, $options: 'i' } },
-                ]
-            }
-      const cursor = scholarshipCollection.find(query).sort({applicationFees: 1}).limit(6)
-      const result = await cursor.toArray()
-      res.send(result)
-    })
+      const { degree, searchText } = req.query;
+
+      const query = {};
+
+      if (searchText) {
+        query.$or = [
+          { scholarshipName: { $regex: searchText, $options: 'i' } },
+          { universityName: { $regex: searchText, $options: 'i' } },
+        ];
+      }
+
+      if (degree) {
+        query.degree = degree;
+      }
+
+      const result = await scholarshipCollection
+        .find(query)
+        .sort({ applicationFees: 1 })
+        .toArray();
+
+      res.send(result);
+    });
     app.get('/scholarships/top', async (req, res) => {
       const cursor = scholarshipCollection.find().sort({ applicationFees: 1 }).limit(6)
       const result = await cursor.toArray()
@@ -164,7 +173,7 @@ async function run() {
       const result = await scholarshipCollection.findOne(query)
       res.send(result)
     })
-    app.patch('/scholarships/:id',verifyFBToken,verifyAdmin, async (req, res) => {
+    app.patch('/scholarships/:id', verifyFBToken, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const info = req.body;
       const query = { _id: new ObjectId(id) };
@@ -176,44 +185,44 @@ async function run() {
 
     });
 
-    app.delete('/scholarships/:id',verifyFBToken,verifyAdmin, async(req,res)=>{
-      const id =req.params.id
-      const query={_id: new ObjectId(id)}
-      const result =await scholarshipCollection.deleteOne(query)
+    app.delete('/scholarships/:id', verifyFBToken, verifyAdmin, async (req, res) => {
+      const id = req.params.id
+      const query = { _id: new ObjectId(id) }
+      const result = await scholarshipCollection.deleteOne(query)
       res.send(result)
     })
 
     // review related APis,
     app.post('/reviews', async (req, res) => {
-      const {userEmail,scholarshipId,scholarshipName,universityName, userName,userImage,rating,comment,createdAt} = req.body
+      const { userEmail, scholarshipId, scholarshipName, universityName, userName, userImage, rating, comment, createdAt } = req.body
       const exists = await reviewsCollection.findOne({
-        userEmail,scholarshipId
+        userEmail, scholarshipId
       })
 
       if (exists) {
         return res.status(400).send({ message: 'Review already submitted' })
       }
-      const result = await reviewsCollection.insertOne({userEmail,scholarshipId,scholarshipName,universityName, userName,userImage,rating,comment,createdAt})
+      const result = await reviewsCollection.insertOne({ userEmail, scholarshipId, scholarshipName, universityName, userName, userImage, rating, comment, createdAt })
       res.send(result)
     })
 
-    
 
-    app.delete('/reviews/:id',verifyFBToken, verifyModerator, async(req,res)=>{
-      const id=req.params.id
-      const query={_id:new ObjectId(id)}
-      const result=await reviewsCollection.deleteOne(query)
+
+    app.delete('/reviews/:id', verifyFBToken, verifyModerator, async (req, res) => {
+      const id = req.params.id
+      const query = { _id: new ObjectId(id) }
+      const result = await reviewsCollection.deleteOne(query)
       res.send(result)
     })
 
-    app.get('/reviews', async (req,res)=>{
-      const email=req.query.email;
-      const query={}
-      if(email){
-        query.userEmail=email
+    app.get('/reviews', async (req, res) => {
+      const email = req.query.email;
+      const query = {}
+      if (email) {
+        query.userEmail = email
       }
-      const cursor= reviewsCollection.find(query).sort({ createdAt: -1 })
-      const result= await cursor.toArray()
+      const cursor = reviewsCollection.find(query).sort({ createdAt: -1 })
+      const result = await cursor.toArray()
       res.send(result)
     })
 
@@ -247,7 +256,7 @@ async function run() {
 
     app.get('/applications', async (req, res) => {
       const email = req.query.email
-      
+
       const query = {}
       if (email) {
         query.userEmail = email;
@@ -259,32 +268,32 @@ async function run() {
       res.send(result)
     })
 
-    app.patch('/applications/:id/status',verifyFBToken, verifyModerator, async (req,res)=>{
-      const {status}=req.body
-      const id=req.params.id
-      const query={_id: new ObjectId(id)}
-      const statusUpdate={
-        $set:{
-          applicationStatus:status
+    app.patch('/applications/:id/status', verifyFBToken, verifyModerator, async (req, res) => {
+      const { status } = req.body
+      const id = req.params.id
+      const query = { _id: new ObjectId(id) }
+      const statusUpdate = {
+        $set: {
+          applicationStatus: status
         }
       }
-      const result=await applicationsCollection.updateOne(query,statusUpdate)
+      const result = await applicationsCollection.updateOne(query, statusUpdate)
       res.send(result)
     })
-    app.patch('/applications/:id/feedback',verifyFBToken, verifyModerator, async (req,res)=>{
-      const {feedback}=req.body
-      const id=req.params.id
-      const query={_id: new ObjectId(id)}
-      const statusUpdate={
-        $set:{
-         feedback:feedback
+    app.patch('/applications/:id/feedback', verifyFBToken, verifyModerator, async (req, res) => {
+      const { feedback } = req.body
+      const id = req.params.id
+      const query = { _id: new ObjectId(id) }
+      const statusUpdate = {
+        $set: {
+          feedback: feedback
         }
       }
-      const result=await applicationsCollection.updateOne(query,statusUpdate)
+      const result = await applicationsCollection.updateOne(query, statusUpdate)
       res.send(result)
     })
 
-    
+
 
     // payment related apis
     app.post('/payment-checkout-session', async (req, res) => {
@@ -320,7 +329,7 @@ async function run() {
       res.send({ url: session.url })
     })
 
-   
+
 
     app.patch('/payment-success', async (req, res) => {
       try {
